@@ -1,0 +1,648 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized platform administrator account mapped by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 120,
+          "description": "Administrator verified email address."
+        },
+        "grantedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "UID or bootstrap identifier that granted admin access."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was granted."
+        }
+      },
+      "required": ["email", "grantedBy", "createdAt"]
+    },
+    "PlatformSettings": {
+      "title": "PlatformSettings",
+      "description": "Global payment provider and compliance readiness configuration.",
+      "type": "object",
+      "properties": {
+        "paymentsActive": {
+          "type": "boolean",
+          "description": "Whether live payment processing is activated (remains false until compliance approval)."
+        },
+        "complianceStatus": {
+          "type": "string",
+          "enum": ["pending_approval", "under_review", "approved"],
+          "description": "Current business and payment provider compliance review state."
+        },
+        "paymentProvider": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Configured payment provider label."
+        },
+        "recruitmentCommissionAllowed": {
+          "type": "boolean",
+          "description": "Policy flag enforcing zero commissions for member signups."
+        },
+        "minWithdrawalUsd": {
+          "type": "number",
+          "description": "Minimum withdrawal threshold in USD."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "paymentsActive",
+        "complianceStatus",
+        "paymentProvider",
+        "recruitmentCommissionAllowed",
+        "minWithdrawalUsd",
+        "updatedAt"
+      ]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Digital product or online service listed in the Righteous Referral Network marketplace.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Document identifier."
+        },
+        "slug": {
+          "type": "string",
+          "pattern": "^[a-z0-9\\-]+$",
+          "maxLength": 100,
+          "description": "URL-friendly product slug."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120,
+          "description": "Product or service title."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["digital_product", "online_service"],
+          "description": "Marketplace offering category."
+        },
+        "subcategory": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60,
+          "description": "Specific vertical or discipline."
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 280,
+          "description": "Concise one-sentence summary."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 2000,
+          "description": "Detailed scope and deliverables description."
+        },
+        "deliverables": {
+          "type": "array",
+          "description": "List of included digital deliverables or service milestones (max 10)."
+        },
+        "priceUsd": {
+          "type": "number",
+          "description": "Unit price in USD."
+        },
+        "commissionRatePercent": {
+          "type": "number",
+          "description": "Transparent referral commission percentage (1-50%)."
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional visual asset path."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether the product is active in the public catalog."
+        },
+        "featured": {
+          "type": "boolean",
+          "description": "Whether the product is featured."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "slug",
+        "title",
+        "category",
+        "subcategory",
+        "summary",
+        "description",
+        "deliverables",
+        "priceUsd",
+        "commissionRatePercent",
+        "imageUrl",
+        "isActive",
+        "featured",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ReferralCode": {
+      "title": "ReferralCode",
+      "description": "Publicly resolvable referral code mapping without exposing member PII.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "pattern": "^[A-Z0-9_\\-]+$",
+          "minLength": 4,
+          "maxLength": 32,
+          "description": "Unique uppercase referral code."
+        },
+        "memberUid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "Owner Firebase Auth UID."
+        },
+        "memberDisplayName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Public referrer display name."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether the referral code accepts attribution."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["code", "memberUid", "memberDisplayName", "isActive", "createdAt"]
+    },
+    "MemberProfile": {
+      "title": "MemberProfile",
+      "description": "Registered member profile, role, and verified earnings balances (PII protected).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 120
+        },
+        "referralCode": {
+          "type": "string",
+          "pattern": "^[A-Z0-9_\\-]+$",
+          "minLength": 4,
+          "maxLength": 32
+        },
+        "referredByCode": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "role": {
+          "type": "string",
+          "enum": ["member", "admin"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "suspended"]
+        },
+        "payoutMethodLabel": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "totalReferralClicks": {
+          "type": "number"
+        },
+        "verifiedOrdersCount": {
+          "type": "number"
+        },
+        "totalCommissionEarnedUsd": {
+          "type": "number"
+        },
+        "pendingCommissionUsd": {
+          "type": "number"
+        },
+        "withdrawnUsd": {
+          "type": "number"
+        },
+        "pendingWithdrawalUsd": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "referralCode",
+        "referredByCode",
+        "role",
+        "status",
+        "payoutMethodLabel",
+        "totalReferralClicks",
+        "verifiedOrdersCount",
+        "totalCommissionEarnedUsd",
+        "pendingCommissionUsd",
+        "withdrawnUsd",
+        "pendingWithdrawalUsd",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ReferralClick": {
+      "title": "ReferralClick",
+      "description": "Tracked referral link visit or shared product referral event.",
+      "type": "object",
+      "properties": {
+        "clickId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "referralCode": {
+          "type": "string",
+          "pattern": "^[A-Z0-9_\\-]+$",
+          "minLength": 4,
+          "maxLength": 32
+        },
+        "memberUid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "visitorUid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "productId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "landingPath": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "clickId",
+        "referralCode",
+        "memberUid",
+        "visitorUid",
+        "productId",
+        "landingPath",
+        "createdAt"
+      ]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Marketplace digital product or online service purchase awaiting or holding compliance verification.",
+      "type": "object",
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "buyerUid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "buyerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "buyerEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 120
+        },
+        "productId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "productTitle": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "productCategory": {
+          "type": "string",
+          "enum": ["digital_product", "online_service"]
+        },
+        "unitPriceUsd": {
+          "type": "number"
+        },
+        "quantity": {
+          "type": "number"
+        },
+        "orderTotalUsd": {
+          "type": "number"
+        },
+        "referralCode": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "referrerUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "commissionRatePercent": {
+          "type": "number"
+        },
+        "commissionAmountUsd": {
+          "type": "number"
+        },
+        "paymentMode": {
+          "type": "string",
+          "enum": ["compliance_staging"]
+        },
+        "verificationStatus": {
+          "type": "string",
+          "enum": ["pending_verification", "verified", "rejected"]
+        },
+        "verifiedByUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "verificationNote": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "orderId",
+        "buyerUid",
+        "buyerName",
+        "buyerEmail",
+        "productId",
+        "productTitle",
+        "productCategory",
+        "unitPriceUsd",
+        "quantity",
+        "orderTotalUsd",
+        "referralCode",
+        "referrerUid",
+        "commissionRatePercent",
+        "commissionAmountUsd",
+        "paymentMode",
+        "verificationStatus",
+        "verifiedByUid",
+        "verificationNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Commission": {
+      "title": "Commission",
+      "description": "Verified commission ledger entry derived strictly from verified product or service purchases.",
+      "type": "object",
+      "properties": {
+        "commissionId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "orderId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "referrerUid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "buyerUid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "productId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "productTitle": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "orderTotalUsd": {
+          "type": "number"
+        },
+        "commissionRatePercent": {
+          "type": "number"
+        },
+        "commissionAmountUsd": {
+          "type": "number"
+        },
+        "calculationFormula": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "sourceType": {
+          "type": "string",
+          "enum": ["verified_product_purchase"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["earned", "reversed"]
+        },
+        "approvedByUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "commissionId",
+        "orderId",
+        "referrerUid",
+        "buyerUid",
+        "productId",
+        "productTitle",
+        "orderTotalUsd",
+        "commissionRatePercent",
+        "commissionAmountUsd",
+        "calculationFormula",
+        "sourceType",
+        "status",
+        "approvedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Withdrawal": {
+      "title": "Withdrawal",
+      "description": "Member payout withdrawal request pending administrator approval and compliance clearance.",
+      "type": "object",
+      "properties": {
+        "withdrawalId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "memberUid": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "memberName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "memberEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 120
+        },
+        "amountUsd": {
+          "type": "number"
+        },
+        "payoutDestination": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 160
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending_admin_approval", "approved_compliance_hold", "paid", "rejected"]
+        },
+        "paymentExecutionMode": {
+          "type": "string",
+          "enum": ["compliance_hold"]
+        },
+        "adminNote": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "reviewedByUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "withdrawalId",
+        "memberUid",
+        "memberName",
+        "memberEmail",
+        "amountUsd",
+        "payoutDestination",
+        "status",
+        "paymentExecutionMode",
+        "adminNote",
+        "reviewedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin role grants keyed by Firebase Auth UID."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/PlatformSettings" },
+      "description": "Global platform compliance and payment provider readiness settings."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Marketplace digital products and online services catalog."
+    },
+    "/referralCodes/{code}": {
+      "schema": { "$ref": "#/entities/ReferralCode" },
+      "description": "Public referral code directory without member PII."
+    },
+    "/members/{userId}": {
+      "schema": { "$ref": "#/entities/MemberProfile" },
+      "description": "Private member account profile and earnings ledger balances."
+    },
+    "/referralClicks/{clickId}": {
+      "schema": { "$ref": "#/entities/ReferralClick" },
+      "description": "Tracked referral link visit and conversion attribution records."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Submitted purchases and admin verification records."
+    },
+    "/commissions/{commissionId}": {
+      "schema": { "$ref": "#/entities/Commission" },
+      "description": "Transparent verified purchase commission ledger."
+    },
+    "/withdrawals/{withdrawalId}": {
+      "schema": { "$ref": "#/entities/Withdrawal" },
+      "description": "Member withdrawal requests pending admin approval."
+    }
+  }
+}

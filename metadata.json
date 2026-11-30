@@ -1,0 +1,6 @@
+{
+  "name": "Righteous Referral Network",
+  "description": "A transparent digital products and online services referral marketplace with verified purchase tracking, member earnings dashboards, and compliance-gated payouts.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

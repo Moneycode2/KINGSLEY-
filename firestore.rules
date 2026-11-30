@@ -1,0 +1,513 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 4.1: Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Phase 3: Global Hardened Primitives
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidCode(code) {
+      return code is string && code.size() >= 4 && code.size() <= 32 && code.matches('^[A-Z0-9_\\-]+$');
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'kingrighteousb11@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // -------------------------------------------------------------------------
+    // Phase 2: Validation Blueprints (Anti-Update-Gap)
+    // -------------------------------------------------------------------------
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'grantedBy', 'createdAt']) &&
+        data.keys().hasOnly(['email', 'grantedBy', 'createdAt']) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+        data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidPlatformSettings(data) {
+      return data.keys().hasAll([
+          'paymentsActive', 'complianceStatus', 'paymentProvider',
+          'recruitmentCommissionAllowed', 'minWithdrawalUsd', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'paymentsActive', 'complianceStatus', 'paymentProvider',
+          'recruitmentCommissionAllowed', 'minWithdrawalUsd', 'updatedAt'
+        ]) &&
+        data.paymentsActive is bool &&
+        data.complianceStatus in ['pending_approval', 'under_review', 'approved'] &&
+        (data.paymentsActive == false || data.complianceStatus == 'approved') &&
+        data.paymentProvider is string && data.paymentProvider.size() >= 2 && data.paymentProvider.size() <= 100 &&
+        data.recruitmentCommissionAllowed == false &&
+        data.minWithdrawalUsd is number && data.minWithdrawalUsd >= 10 && data.minWithdrawalUsd <= 1000 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data, productId) {
+      return data.keys().hasAll([
+          'id', 'slug', 'title', 'category', 'subcategory', 'summary',
+          'description', 'deliverables', 'priceUsd', 'commissionRatePercent',
+          'imageUrl', 'isActive', 'featured', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'slug', 'title', 'category', 'subcategory', 'summary',
+          'description', 'deliverables', 'priceUsd', 'commissionRatePercent',
+          'imageUrl', 'isActive', 'featured', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == productId &&
+        data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 100 && data.slug.matches('^[a-z0-9\\-]+$') &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+        data.category in ['digital_product', 'online_service'] &&
+        data.subcategory is string && data.subcategory.size() >= 2 && data.subcategory.size() <= 60 &&
+        data.summary is string && data.summary.size() >= 10 && data.summary.size() <= 280 &&
+        data.description is string && data.description.size() >= 10 && data.description.size() <= 2000 &&
+        data.deliverables is list && data.deliverables.size() >= 1 && data.deliverables.size() <= 10 &&
+        data.deliverables[0] is string && data.deliverables[0].size() <= 160 &&
+        data.priceUsd is number && data.priceUsd >= 5 && data.priceUsd <= 50000 &&
+        data.commissionRatePercent is number && data.commissionRatePercent >= 1 && data.commissionRatePercent <= 50 &&
+        data.imageUrl is string && data.imageUrl.size() <= 300 &&
+        data.isActive is bool &&
+        data.featured is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidReferralCode(data, code) {
+      return data.keys().hasAll(['code', 'memberUid', 'memberDisplayName', 'isActive', 'createdAt']) &&
+        data.keys().hasOnly(['code', 'memberUid', 'memberDisplayName', 'isActive', 'createdAt']) &&
+        data.code == code &&
+        isValidCode(data.code) &&
+        isValidId(data.memberUid) &&
+        data.memberDisplayName is string && data.memberDisplayName.size() >= 2 && data.memberDisplayName.size() <= 80 &&
+        data.isActive is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidMember(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'email', 'referralCode', 'referredByCode',
+          'role', 'status', 'payoutMethodLabel', 'totalReferralClicks',
+          'verifiedOrdersCount', 'totalCommissionEarnedUsd', 'pendingCommissionUsd',
+          'withdrawnUsd', 'pendingWithdrawalUsd', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'referralCode', 'referredByCode',
+          'role', 'status', 'payoutMethodLabel', 'totalReferralClicks',
+          'verifiedOrdersCount', 'totalCommissionEarnedUsd', 'pendingCommissionUsd',
+          'withdrawnUsd', 'pendingWithdrawalUsd', 'createdAt', 'updatedAt'
+        ]) &&
+        data.uid == userId &&
+        data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 80 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+        isValidCode(data.referralCode) &&
+        data.referredByCode is string && data.referredByCode.size() <= 32 &&
+        (data.referredByCode == '' || isValidCode(data.referredByCode)) &&
+        data.role in ['member', 'admin'] &&
+        data.status in ['active', 'suspended'] &&
+        data.payoutMethodLabel is string && data.payoutMethodLabel.size() <= 120 &&
+        data.totalReferralClicks is number && data.totalReferralClicks >= 0 &&
+        data.verifiedOrdersCount is number && data.verifiedOrdersCount >= 0 &&
+        data.totalCommissionEarnedUsd is number && data.totalCommissionEarnedUsd >= 0 &&
+        data.pendingCommissionUsd is number && data.pendingCommissionUsd >= 0 &&
+        data.withdrawnUsd is number && data.withdrawnUsd >= 0 &&
+        data.pendingWithdrawalUsd is number && data.pendingWithdrawalUsd >= 0 &&
+        (data.withdrawnUsd + data.pendingWithdrawalUsd) <= (data.totalCommissionEarnedUsd + 0.01) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidReferralClick(data, clickId) {
+      return data.keys().hasAll([
+          'clickId', 'referralCode', 'memberUid', 'visitorUid',
+          'productId', 'landingPath', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'clickId', 'referralCode', 'memberUid', 'visitorUid',
+          'productId', 'landingPath', 'createdAt'
+        ]) &&
+        data.clickId == clickId &&
+        isValidCode(data.referralCode) &&
+        isValidId(data.memberUid) &&
+        data.visitorUid == request.auth.uid &&
+        data.productId is string && data.productId.size() <= 128 &&
+        data.landingPath is string && data.landingPath.size() >= 1 && data.landingPath.size() <= 200 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidOrder(data, orderId) {
+      return data.keys().hasAll([
+          'orderId', 'buyerUid', 'buyerName', 'buyerEmail', 'productId',
+          'productTitle', 'productCategory', 'unitPriceUsd', 'quantity',
+          'orderTotalUsd', 'referralCode', 'referrerUid', 'commissionRatePercent',
+          'commissionAmountUsd', 'paymentMode', 'verificationStatus',
+          'verifiedByUid', 'verificationNote', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'orderId', 'buyerUid', 'buyerName', 'buyerEmail', 'productId',
+          'productTitle', 'productCategory', 'unitPriceUsd', 'quantity',
+          'orderTotalUsd', 'referralCode', 'referrerUid', 'commissionRatePercent',
+          'commissionAmountUsd', 'paymentMode', 'verificationStatus',
+          'verifiedByUid', 'verificationNote', 'createdAt', 'updatedAt'
+        ]) &&
+        data.orderId == orderId &&
+        isValidId(data.buyerUid) &&
+        data.buyerName is string && data.buyerName.size() >= 2 && data.buyerName.size() <= 80 &&
+        data.buyerEmail is string && data.buyerEmail.size() >= 3 && data.buyerEmail.size() <= 120 &&
+        isValidId(data.productId) &&
+        data.productTitle is string && data.productTitle.size() >= 3 && data.productTitle.size() <= 120 &&
+        data.productCategory in ['digital_product', 'online_service'] &&
+        data.unitPriceUsd is number && data.unitPriceUsd >= 5 && data.unitPriceUsd <= 50000 &&
+        data.quantity is int && data.quantity >= 1 && data.quantity <= 20 &&
+        data.orderTotalUsd is number && data.orderTotalUsd > 0 &&
+        data.referralCode is string && data.referralCode.size() <= 32 &&
+        data.referrerUid is string && data.referrerUid.size() <= 128 &&
+        data.commissionRatePercent is number && data.commissionRatePercent >= 0 && data.commissionRatePercent <= 50 &&
+        data.commissionAmountUsd is number && data.commissionAmountUsd >= 0 &&
+        data.paymentMode == 'compliance_staging' &&
+        data.verificationStatus in ['pending_verification', 'verified', 'rejected'] &&
+        data.verifiedByUid is string && data.verifiedByUid.size() <= 128 &&
+        data.verificationNote is string && data.verificationNote.size() <= 300 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCommission(data, commissionId) {
+      return data.keys().hasAll([
+          'commissionId', 'orderId', 'referrerUid', 'buyerUid', 'productId',
+          'productTitle', 'orderTotalUsd', 'commissionRatePercent',
+          'commissionAmountUsd', 'calculationFormula', 'sourceType',
+          'status', 'approvedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'commissionId', 'orderId', 'referrerUid', 'buyerUid', 'productId',
+          'productTitle', 'orderTotalUsd', 'commissionRatePercent',
+          'commissionAmountUsd', 'calculationFormula', 'sourceType',
+          'status', 'approvedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.commissionId == commissionId &&
+        isValidId(data.orderId) &&
+        isValidId(data.referrerUid) &&
+        isValidId(data.buyerUid) &&
+        data.referrerUid != data.buyerUid &&
+        isValidId(data.productId) &&
+        data.productTitle is string && data.productTitle.size() >= 3 && data.productTitle.size() <= 120 &&
+        data.orderTotalUsd is number && data.orderTotalUsd > 0 &&
+        data.commissionRatePercent is number && data.commissionRatePercent >= 1 && data.commissionRatePercent <= 50 &&
+        data.commissionAmountUsd is number && data.commissionAmountUsd > 0 &&
+        data.calculationFormula is string && data.calculationFormula.size() >= 5 && data.calculationFormula.size() <= 160 &&
+        data.sourceType == 'verified_product_purchase' &&
+        data.status in ['earned', 'reversed'] &&
+        isValidId(data.approvedByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWithdrawal(data, withdrawalId) {
+      return data.keys().hasAll([
+          'withdrawalId', 'memberUid', 'memberName', 'memberEmail',
+          'amountUsd', 'payoutDestination', 'status', 'paymentExecutionMode',
+          'adminNote', 'reviewedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'withdrawalId', 'memberUid', 'memberName', 'memberEmail',
+          'amountUsd', 'payoutDestination', 'status', 'paymentExecutionMode',
+          'adminNote', 'reviewedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.withdrawalId == withdrawalId &&
+        isValidId(data.memberUid) &&
+        data.memberName is string && data.memberName.size() >= 2 && data.memberName.size() <= 80 &&
+        data.memberEmail is string && data.memberEmail.size() >= 3 && data.memberEmail.size() <= 120 &&
+        data.amountUsd is number && data.amountUsd >= 25 && data.amountUsd <= 50000 &&
+        data.payoutDestination is string && data.payoutDestination.size() >= 4 && data.payoutDestination.size() <= 160 &&
+        data.status in ['pending_admin_approval', 'approved_compliance_hold', 'paid', 'rejected'] &&
+        data.paymentExecutionMode == 'compliance_hold' &&
+        data.adminNote is string && data.adminNote.size() <= 300 &&
+        data.reviewedByUid is string && data.reviewedByUid.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    // 1. Admins
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isBootstrappedAdmin();
+      allow create: if isAdmin() && isValidId(userId) && isValidAdminUser(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // 2. Platform Settings
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'platform';
+      allow list: if false;
+      allow create: if isAdmin() && isValidId(settingId) && settingId == 'platform' &&
+        isValidPlatformSettings(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(settingId) && settingId == 'platform' &&
+        isValidPlatformSettings(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // 3. Products Marketplace Catalog
+    match /products/{productId} {
+      allow get: if isValidId(productId) && (existing().isActive == true || isAdmin());
+      allow list: if existing().isActive == true || isBootstrappedAdmin();
+      allow create: if isAdmin() && isValidId(productId) && isValidProduct(incoming(), productId) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(productId) && isValidProduct(incoming(), productId) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(productId);
+    }
+
+    // 4. Referral Codes (Public resolution without PII)
+    match /referralCodes/{code} {
+      allow get: if isValidCode(code);
+      allow list: if isBootstrappedAdmin();
+      allow create: if isVerifiedUser() && isValidCode(code) &&
+        isValidReferralCode(incoming(), code) &&
+        incoming().memberUid == request.auth.uid &&
+        incoming().isActive == true &&
+        incoming().createdAt == request.time &&
+        !exists(/databases/$(database)/documents/referralCodes/$(code));
+      allow update: if isAdmin() && isValidCode(code) &&
+        isValidReferralCode(incoming(), code) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().memberUid == existing().memberUid &&
+        incoming().code == existing().code;
+      allow delete: if isAdmin() && isValidCode(code);
+    }
+
+    // 5. Members (Strict PII Isolation)
+    match /members/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isBootstrappedAdmin();
+      allow create: if isVerifiedUser() && isOwner(userId) && isValidId(userId) &&
+        isValidMember(incoming(), userId) &&
+        incoming().email == request.auth.token.email &&
+        incoming().role == 'member' &&
+        incoming().status == 'active' &&
+        incoming().totalReferralClicks == 0 &&
+        incoming().verifiedOrdersCount == 0 &&
+        incoming().totalCommissionEarnedUsd == 0 &&
+        incoming().pendingCommissionUsd == 0 &&
+        incoming().withdrawnUsd == 0 &&
+        incoming().pendingWithdrawalUsd == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (incoming().referredByCode == '' || exists(/databases/$(database)/documents/referralCodes/$(incoming().referredByCode))) &&
+        getAfter(/databases/$(database)/documents/referralCodes/$(incoming().referralCode)).data.memberUid == request.auth.uid;
+
+      allow update: if isVerifiedUser() && isValidId(userId) && isValidMember(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().referralCode == existing().referralCode &&
+        incoming().referredByCode == existing().referredByCode &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            existing().status == 'active' &&
+            incoming().role == existing().role &&
+            incoming().status == existing().status &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'payoutMethodLabel', 'updatedAt'])
+          ) ||
+          (
+            isOwner(userId) &&
+            existing().status == 'active' &&
+            incoming().role == existing().role &&
+            incoming().status == existing().status &&
+            incoming().pendingWithdrawalUsd > existing().pendingWithdrawalUsd &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['pendingWithdrawalUsd', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // 6. Referral Clicks
+    match /referralClicks/{clickId} {
+      allow get: if isValidId(clickId) && isSignedIn() && (existing().memberUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().memberUid == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isVerifiedUser() && isValidId(clickId) &&
+        isValidReferralClick(incoming(), clickId) &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/referralCodes/$(incoming().referralCode)) &&
+        get(/databases/$(database)/documents/referralCodes/$(incoming().referralCode)).data.memberUid == incoming().memberUid;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(clickId);
+    }
+
+    // 7. Orders (Verified Purchase Tracking)
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && isSignedIn() && (
+        existing().buyerUid == request.auth.uid ||
+        existing().referrerUid == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().buyerUid == request.auth.uid ||
+        existing().referrerUid == request.auth.uid ||
+        isBootstrappedAdmin()
+      );
+      allow create: if isVerifiedUser() && isValidId(orderId) &&
+        isValidOrder(incoming(), orderId) &&
+        incoming().buyerUid == request.auth.uid &&
+        incoming().buyerEmail == request.auth.token.email &&
+        incoming().verificationStatus == 'pending_verification' &&
+        incoming().paymentMode == 'compliance_staging' &&
+        incoming().verifiedByUid == '' &&
+        incoming().verificationNote == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/products/$(incoming().productId)) &&
+        get(/databases/$(database)/documents/products/$(incoming().productId)).data.isActive == true &&
+        incoming().unitPriceUsd == get(/databases/$(database)/documents/products/$(incoming().productId)).data.priceUsd &&
+        math.abs(incoming().orderTotalUsd - (incoming().unitPriceUsd * incoming().quantity)) < 0.01 &&
+        (
+          (
+            incoming().referralCode == '' &&
+            incoming().referrerUid == '' &&
+            incoming().commissionRatePercent == 0 &&
+            incoming().commissionAmountUsd == 0
+          ) ||
+          (
+            incoming().referralCode != '' &&
+            isValidCode(incoming().referralCode) &&
+            exists(/databases/$(database)/documents/referralCodes/$(incoming().referralCode)) &&
+            get(/databases/$(database)/documents/referralCodes/$(incoming().referralCode)).data.isActive == true &&
+            get(/databases/$(database)/documents/referralCodes/$(incoming().referralCode)).data.memberUid == incoming().referrerUid &&
+            incoming().referrerUid != request.auth.uid &&
+            incoming().commissionRatePercent == get(/databases/$(database)/documents/products/$(incoming().productId)).data.commissionRatePercent &&
+            math.abs(incoming().commissionAmountUsd - ((incoming().orderTotalUsd * incoming().commissionRatePercent) / 100.0)) < 0.02
+          )
+        );
+
+      allow update: if isAdmin() && isValidId(orderId) &&
+        isValidOrder(incoming(), orderId) &&
+        incoming().orderId == existing().orderId &&
+        incoming().buyerUid == existing().buyerUid &&
+        incoming().productId == existing().productId &&
+        incoming().unitPriceUsd == existing().unitPriceUsd &&
+        incoming().quantity == existing().quantity &&
+        incoming().orderTotalUsd == existing().orderTotalUsd &&
+        incoming().referralCode == existing().referralCode &&
+        incoming().referrerUid == existing().referrerUid &&
+        incoming().commissionRatePercent == existing().commissionRatePercent &&
+        incoming().commissionAmountUsd == existing().commissionAmountUsd &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'verificationStatus', 'verifiedByUid', 'verificationNote', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // 8. Commissions Ledger (Only created by Admin on Verified Purchases)
+    match /commissions/{commissionId} {
+      allow get: if isValidId(commissionId) && isSignedIn() && (
+        existing().referrerUid == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().referrerUid == request.auth.uid || isBootstrappedAdmin()
+      );
+      allow create: if isAdmin() && isValidId(commissionId) &&
+        isValidCommission(incoming(), commissionId) &&
+        incoming().status == 'earned' &&
+        incoming().approvedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/orders/$(incoming().orderId)) &&
+        getAfter(/databases/$(database)/documents/orders/$(incoming().orderId)).data.verificationStatus == 'verified';
+      allow update: if isAdmin() && isValidId(commissionId) &&
+        isValidCommission(incoming(), commissionId) &&
+        incoming().orderId == existing().orderId &&
+        incoming().referrerUid == existing().referrerUid &&
+        incoming().buyerUid == existing().buyerUid &&
+        incoming().commissionAmountUsd == existing().commissionAmountUsd &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 9. Withdrawals (Pending Admin Approval + Compliance Hold)
+    match /withdrawals/{withdrawalId} {
+      allow get: if isValidId(withdrawalId) && isSignedIn() && (
+        existing().memberUid == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().memberUid == request.auth.uid || isBootstrappedAdmin()
+      );
+      allow create: if isVerifiedUser() && isValidId(withdrawalId) &&
+        isValidWithdrawal(incoming(), withdrawalId) &&
+        incoming().memberUid == request.auth.uid &&
+        incoming().memberEmail == request.auth.token.email &&
+        incoming().status == 'pending_admin_approval' &&
+        incoming().paymentExecutionMode == 'compliance_hold' &&
+        incoming().reviewedByUid == '' &&
+        incoming().adminNote == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/members/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/members/$(request.auth.uid)).data.status == 'active' &&
+        incoming().amountUsd <= (
+          get(/databases/$(database)/documents/members/$(request.auth.uid)).data.totalCommissionEarnedUsd -
+          get(/databases/$(database)/documents/members/$(request.auth.uid)).data.withdrawnUsd -
+          get(/databases/$(database)/documents/members/$(request.auth.uid)).data.pendingWithdrawalUsd
+        ) &&
+        getAfter(/databases/$(database)/documents/members/$(request.auth.uid)).data.pendingWithdrawalUsd == (
+          get(/databases/$(database)/documents/members/$(request.auth.uid)).data.pendingWithdrawalUsd + incoming().amountUsd
+        );
+      allow update: if isAdmin() && isValidId(withdrawalId) &&
+        isValidWithdrawal(incoming(), withdrawalId) &&
+        incoming().withdrawalId == existing().withdrawalId &&
+        incoming().memberUid == existing().memberUid &&
+        incoming().amountUsd == existing().amountUsd &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'adminNote', 'reviewedByUid', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+  }
+}
